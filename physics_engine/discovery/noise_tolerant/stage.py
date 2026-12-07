@@ -47,6 +47,8 @@ W2  Composition family (vcomp.py): y = C * M(A) * g(k*u), u a pool monomial, g f
     library (exp forms, trig, inverse trig, log, (1+t)**p). Used exactly before this stage (only
     if nothing is exact) and, here, as a fourth family after rat with the same rules V4-V7.
 """
+import os
+
 import numpy as np
 import sympy as sp
 
@@ -111,7 +113,7 @@ def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False):
                 ops = 10 ** 6
             # lowest held-out MSE wins; near-ties (relative 1e-6: the same law written two ways) go to
             # the shorter expression (fewest operations), then to the family tried first
-            if name == "comp" and best is not None and not v < best[1] * COMP_MARGIN:
+            if name == "comp" and best is not None and not v < best[1] * (1.0 if os.environ.get("PIR312_NONDEGEN") == "1" else COMP_MARGIN):
                 continue    # W5: the composition family must beat an already accepted simpler form by 2%
             if best is None or v < best[1] * (1 - 1e-6) or (v <= best[1] * (1 + 1e-6) and ops < best[3]):
                 best = (name, v, res["expr"], ops)

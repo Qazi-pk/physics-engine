@@ -24,6 +24,8 @@ Positive inputs only (logs); u must be positive on all rows.
 """
 from fractions import Fraction
 
+import os
+
 import numpy as np
 import sympy as sp
 from scipy.optimize import least_squares
@@ -247,7 +249,8 @@ def candidates(X, y, names, seed=0, verbose=False):
         except Exception:
             ops = 10 ** 6
         out.append(dict(expr=str(expr), val_mse=mse_s, mse_unsnapped=mse_un, max_err=max_err, ops=ops,
-                        g=g, u=labels[j], k=k_s, k_snapped=bool(k_snapped), a=a_s.tolist()))
+                        g=g, u=labels[j], k=k_s, k_snapped=bool(k_snapped), a=a_s.tolist(),
+                        _r2va=(pred[va] - y[va]) ** 2))
     if not out:
         info["decision"] = "none_fitted"
         return [], info
@@ -257,8 +260,55 @@ def candidates(X, y, names, seed=0, verbose=False):
         info["ref_generic"] = float("inf")
     info["ref_family"] = min(c["mse_unsnapped"] for c in out)
     info["var_val"] = float(np.var(y[va]))
+    if os.environ.get("PIR312_NONDEGEN") == "1":
+        try:
+            info["_mono_r2va"] = _mono_ref(X, y, L, pos, tr, va)
+        except Exception as e:
+            info["mono_ref_error"] = f"{type(e).__name__}: {e}"
     out.sort(key=lambda c: c["val_mse"])
     return out, info
+
+
+NONDEGEN_Z = 3.0   # 3.12 prototype: paired z needed to beat the best free-exponent power law
+
+
+def _mono_ref(X, y, L, pos, tr, va):
+    """Best single power law y = C * prod x^e (free exponents, positive inputs), least squares in y space
+    on the training rows; returns squared residuals on the held-out rows."""
+    from scipy.optimize import least_squares
+    A = np.c_[np.ones(len(tr)), L[tr]]
+    yt = y[tr]
+    s = np.sign(np.median(yt)) or 1.0
+    ok = s * yt > 0
+    th, *_ = np.linalg.lstsq(A[ok], np.log(s * yt[ok]), rcond=None)
+
+    def res(t):
+        return s * np.exp(t[0] + L[tr] @ t[1:]) - yt
+
+    def jac(t):
+        m = s * np.exp(t[0] + L[tr] @ t[1:])
+        return np.c_[m, m[:, None] * L[tr]]
+
+    r = least_squares(res, th, jac=jac, max_nfev=200)
+    pv = s * np.exp(r.x[0] + L[va] @ r.x[1:])
+    best = (pv - y[va]) ** 2
+    # same power law with exponents snapped to p/q (q <= 4), C refitted: compare like with like
+    e = np.array([float(Fraction(float(v)).limit_denominator(4)) for v in r.x[1:]])
+    sh = s * np.exp(L @ e)
+    C = float(sh[tr] @ y[tr] / (sh[tr] @ sh[tr]))
+    snapped = (C * sh[va] - y[va]) ** 2
+    return snapped if snapped.mean() < best.mean() else best
+
+
+def _nondegenerate(c, info):
+    m = info.get("_mono_r2va")
+    if m is None:
+        return True
+    d = m - c["_r2va"]
+    sd = float(np.std(d))
+    z = float(np.mean(d)) / (sd / np.sqrt(len(d))) if sd > 0 else (np.inf if np.mean(d) > 0 else 0.0)
+    c["nondegen_z"] = z
+    return z >= NONDEGEN_Z
 
 
 def comp_exact(X, y, names, seed=0):
@@ -267,11 +317,13 @@ def comp_exact(X, y, names, seed=0):
     ex = [c for c in cands if c["max_err"] < EXACT_TOL]
     if not ex:
         info["decision"] = info.get("decision", "none_exact")
+        info.pop("_mono_r2va", None)
         return None, info
     ex.sort(key=lambda c: (c["ops"], c["max_err"]))
     info["decision"] = "exact"
     info["expr"] = ex[0]["expr"]
-    return ex[0], info
+    info.pop("_mono_r2va", None)
+    return {k: v for k, v in ex[0].items() if k != "_r2va"}, info
 
 
 def v_comp(X, y, names, seed=0):
@@ -283,6 +335,10 @@ def v_comp(X, y, names, seed=0):
     var_va = info["var_val"]
     acc = [c for c in cands if c["val_mse"] <= c["mse_unsnapped"] * (1 + SNAP_SLACK)
            and c["val_mse"] <= ref * (1 + LOF_SLACK) and c["val_mse"] <= (1 - MIN_R2) * var_va]
+    if os.environ.get("PIR312_NONDEGEN") == "1":
+        n_before = len(acc)
+        acc = [c for c in acc if _nondegenerate(c, info)]
+        info["nondegen_removed"] = n_before - len(acc)
     if acc:   # V7 near-ties (relative 1e-6: the same law written two ways) go to the shorter form
         m0 = acc[0]["val_mse"]
         acc = sorted([c for c in acc if c["val_mse"] <= m0 * (1 + 1e-6)], key=lambda c: c["ops"]) + \
@@ -290,8 +346,12 @@ def v_comp(X, y, names, seed=0):
     if not acc:
         info["decision"] = "rejected"
         info["best_tried"] = cands[0]["expr"]
+        info.pop("_mono_r2va", None)
         return None, info
     b = acc[0]
     info.update(decision="accepted", g=b["g"], u=b["u"], k=b["k"], k_snapped=b["k_snapped"],
                 mse_snapped=b["val_mse"], mse_unsnapped=b["mse_unsnapped"], ref=ref)
+    if "nondegen_z" in b:
+        info["nondegen_z"] = b["nondegen_z"]
+    info.pop("_mono_r2va", None)
     return {"expr": b["expr"], "val_mse": b["val_mse"]}, info
