@@ -102,6 +102,11 @@ def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False):
         except Exception as e:  # a family must never break the fit
             info["tried"][name] = {"error": f"{type(e).__name__}: {str(e)[:120]}"}
             continue
+        nondegen = name == "comp" and os.environ.get("PIR312_NONDEGEN") == "1"
+        if nondegen and best is None:
+            # 3.12 prototype: the non-degeneracy test applies only when composition would replace an
+            # answer accepted by another family; otherwise the 3.11 choice stands
+            res = sub.get("unfiltered")
         info["tried"][name] = {"decision": sub.get("decision"),
                                "val_mse": None if res is None else res.get("val_mse"),
                                "expr": None if res is None else res.get("expr")}
@@ -113,7 +118,7 @@ def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False):
                 ops = 10 ** 6
             # lowest held-out MSE wins; near-ties (relative 1e-6: the same law written two ways) go to
             # the shorter expression (fewest operations), then to the family tried first
-            if name == "comp" and best is not None and not v < best[1] * (1.0 if os.environ.get("PIR312_NONDEGEN") == "1" else COMP_MARGIN):
+            if name == "comp" and best is not None and not v < best[1] * (1.0 if nondegen else COMP_MARGIN):
                 continue    # W5: the composition family must beat an already accepted simpler form by 2%
             if best is None or v < best[1] * (1 - 1e-6) or (v <= best[1] * (1 + 1e-6) and ops < best[3]):
                 best = (name, v, res["expr"], ops)

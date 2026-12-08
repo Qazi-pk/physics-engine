@@ -335,10 +335,16 @@ def v_comp(X, y, names, seed=0):
     var_va = info["var_val"]
     acc = [c for c in cands if c["val_mse"] <= c["mse_unsnapped"] * (1 + SNAP_SLACK)
            and c["val_mse"] <= ref * (1 + LOF_SLACK) and c["val_mse"] <= (1 - MIN_R2) * var_va]
+    unfiltered = None
     if os.environ.get("PIR312_NONDEGEN") == "1":
+        if acc:   # best candidate without the test (3.11 choice), used only if no other family is accepted
+            m0 = acc[0]["val_mse"]
+            u = sorted([c for c in acc if c["val_mse"] <= m0 * (1 + 1e-6)], key=lambda c: c["ops"])[0]
+            unfiltered = {"expr": u["expr"], "val_mse": u["val_mse"]}
         n_before = len(acc)
         acc = [c for c in acc if _nondegenerate(c, info)]
         info["nondegen_removed"] = n_before - len(acc)
+        info["unfiltered"] = unfiltered
     if acc:   # V7 near-ties (relative 1e-6: the same law written two ways) go to the shorter form
         m0 = acc[0]["val_mse"]
         acc = sorted([c for c in acc if c["val_mse"] <= m0 * (1 + 1e-6)], key=lambda c: c["ops"]) + \
