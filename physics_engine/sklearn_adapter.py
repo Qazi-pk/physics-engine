@@ -131,6 +131,7 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
         sum_terms=False,
         dim_groups=False,
         root_merge=False,
+        comp_nondegenerate=False,
     ):
 
         self.enforce_dimensions = enforce_dimensions
@@ -157,6 +158,7 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
         self.sum_terms = sum_terms        # 3.12: sum of 2-4 monomials (exact use)
         self.dim_groups = dim_groups      # 3.12: dimensionless groups from data (exact use)
         self.root_merge = root_merge      # 3.12: merge square-root factors in the output (form only)
+        self.comp_nondegenerate = comp_nondegenerate   # 3.12: non-degeneracy test for noisy composition
 
     def _gate_list(self):
         g = self.gates
@@ -273,7 +275,7 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
                     self.gate_info_.setdefault("stage_secs", {})["composition"] = round(time.time() - _t_stage, 2)
             except Exception as e:  # must never break the result
                 self.gate_info_["composition"] = {"error": f"{type(e).__name__}: {e}"}
-        if self.sum_terms or os.environ.get("PIR312_SUM_TERMS") == "1":
+        if self.sum_terms:
             # 3.12 prototype (off by default): sum of 2-4 monomials (of y or y**2), exact use only
             try:
                 _t_stage = time.time()
@@ -283,7 +285,7 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
                     self.gate_info_.setdefault("stage_secs", {})["sum_terms"] = round(time.time() - _t_stage, 2)
             except Exception as e:  # must never break the result
                 self.gate_info_["sum_terms"] = {"error": f"{type(e).__name__}: {e}"}
-        if (self.dim_groups or os.environ.get("PIR312_DIMGROUPS") == "1") and not _DG_ACTIVE[0]:
+        if self.dim_groups and not _DG_ACTIVE[0]:
             # 3.12 prototype (off by default): dimensionless groups from data, reduced fit, exact use only
             try:
                 _t_stage = time.time()
@@ -318,7 +320,7 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
                 self._run_readable(X, y)
             except Exception as e:
                 self.gate_info_["readable"] = {"error": f"{type(e).__name__}: {e}"}
-        if self.root_merge or os.environ.get("PIR312_ROOTMERGE") == "1":
+        if self.root_merge:
             # 3.12 prototype (off by default): merge square-root factors into one root (same law)
             try:
                 self._run_rootmerge(X, y)
@@ -396,7 +398,8 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
         Xv = np.asarray(X, dtype=float)
         yv = np.asarray(y, dtype=float).ravel()
         cur = self._eval(self._fn, Xv, len(yv))
-        txt, info = run_noise_tolerant(Xv, yv, self.feature_names_, cur, seed=0, composition=self.composition)
+        txt, info = run_noise_tolerant(Xv, yv, self.feature_names_, cur, seed=0, composition=self.composition,
+                                       comp_nondegenerate=self.comp_nondegenerate)
         self.gate_info_["noise_tolerant"] = info
         if txt is None:
             return

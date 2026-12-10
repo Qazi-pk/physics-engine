@@ -99,7 +99,7 @@ def _generic_ref(X, y, L, tr, va):
     return float(np.mean((F[va] @ c - y[va]) ** 2))
 
 
-def candidates(X, y, names, seed=0, verbose=False):
+def candidates(X, y, names, seed=0, verbose=False, nondegen=False):
     """Refined, snapped composition candidates. Returns (list of dicts, info); each dict has
     expr, val_mse, mse_unsnapped, max_err (scaled, all rows given), ops, g, u."""
     X = np.asarray(X, float)
@@ -260,7 +260,7 @@ def candidates(X, y, names, seed=0, verbose=False):
         info["ref_generic"] = float("inf")
     info["ref_family"] = min(c["mse_unsnapped"] for c in out)
     info["var_val"] = float(np.var(y[va]))
-    if os.environ.get("PIR312_NONDEGEN") == "1":
+    if nondegen:
         try:
             info["_mono_r2va"] = _mono_ref(X, y, L, pos, tr, va)
         except Exception as e:
@@ -326,9 +326,10 @@ def comp_exact(X, y, names, seed=0):
     return {k: v for k, v in ex[0].items() if k != "_r2va"}, info
 
 
-def v_comp(X, y, names, seed=0):
-    """Noisy use inside V: lowest held-out MSE among candidates passing V6; same return as the other families."""
-    cands, info = candidates(X, y, names, seed)
+def v_comp(X, y, names, seed=0, nondegen=False):
+    """Noisy use inside V: lowest held-out MSE among candidates passing V6; same return as the other families.
+    nondegen=True (3.12): also apply the non-degeneracy test (see _nondegenerate)."""
+    cands, info = candidates(X, y, names, seed, nondegen=nondegen)
     if not cands:
         return None, info
     ref = min(info.get("ref_generic", float("inf")), info["ref_family"])
@@ -336,7 +337,7 @@ def v_comp(X, y, names, seed=0):
     acc = [c for c in cands if c["val_mse"] <= c["mse_unsnapped"] * (1 + SNAP_SLACK)
            and c["val_mse"] <= ref * (1 + LOF_SLACK) and c["val_mse"] <= (1 - MIN_R2) * var_va]
     unfiltered = None
-    if os.environ.get("PIR312_NONDEGEN") == "1":
+    if nondegen:
         if acc:   # best candidate without the test (3.11 choice), used only if no other family is accepted
             m0 = acc[0]["val_mse"]
             u = sorted([c for c in acc if c["val_mse"] <= m0 * (1 + 1e-6)], key=lambda c: c["ops"])[0]

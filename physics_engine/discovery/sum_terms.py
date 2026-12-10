@@ -1,4 +1,4 @@
-"""Sum-of-terms family (3.12 prototype, env PIR312_SUM_TERMS=1, off by default), exact use only (noise 0).
+"""Sum-of-terms family (3.12, PIRRegressor(sum_terms=True), off by default), exact use only.
 
 y_T = sum_{k=1..K} c_k * prod_i x_i**a_ki,  K in 2..4, y_T in {y, y**2 (y > 0 only)}.
 1. Pool: monomials of at most 3 inputs, exponents in {-2,-1,1,2,3}, plus the constant.

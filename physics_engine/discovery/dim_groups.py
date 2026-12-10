@@ -1,4 +1,4 @@
-"""Dimensionless groups from data (3.12 prototype, env PIR312_DIMGROUPS=1, off by default), exact use only.
+"""Dimensionless groups from data (3.12, PIRRegressor(dim_groups=True), off by default), exact use only.
 
 A scaling symmetry is (s, b) with y(lambda^s1 x1, ..., lambda^sd xd) = lambda^b y(x) for all lambda.
 Differentiating at lambda = 1:  sum_i s_i * dy/dlog(x_i) = b * y   at every point.
