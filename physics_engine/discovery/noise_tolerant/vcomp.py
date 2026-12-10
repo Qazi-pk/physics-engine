@@ -269,7 +269,7 @@ def candidates(X, y, names, seed=0, verbose=False, nondegen=False):
     return out, info
 
 
-NONDEGEN_Z = 3.0   # 3.12 prototype: paired z needed to beat the best free-exponent power law
+NONDEGEN_Z = 3.0   # 3.12 (T4): paired z needed to beat the best single power law
 
 
 def _mono_ref(X, y, L, pos, tr, va):
