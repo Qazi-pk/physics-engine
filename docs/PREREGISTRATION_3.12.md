@@ -1,4 +1,4 @@
-# PIR 3.12 pre-registration (DRAFT, 10 Dec 2026; binding only once approved by the author and its commit is pushed to GitHub (branch v312-dev) before any 3.12 frozen benchmark run; the pushed commit hash is the registration)
+# PIR 3.12 pre-registration (approved by the author on 10 Dec 2026; binding once its commit is pushed to GitHub (branch v312-dev) before any 3.12 frozen benchmark run; the pushed commit hash is the registration)
 
 Method as for 3.6-3.11: rules fixed before the frozen runs; development half = 60 laws and blind half = 59 laws, split by SHA-256 of the dataset name (odd = blind); the blind half is counted once and never studied; Strogatz-14 is never used for design (report only); fixed scorer (#231). Baseline: released 3.11.0 (tag v3.11.0, DOI 10.5281/zenodo.24585019).
 
@@ -25,7 +25,7 @@ All four changes were designed and checked on the development half, so it is no 
 
 ## Scorer-related decisions (disclosed, no engine change)
 - II_35_18 is found exactly by 3.11 but cannot be scored as solved for any output form (SRBench #238). No 3.12 change addresses it.
-- I_30_5 is found exactly by 3.11 as `asin(...)`; the scorer's true model uses `arcsin`, parsed as an undefined function (SRBench #239). 3.12 does not change its output naming; counts are reported with this limitation.
+- I_30_5 is found exactly by 3.11 as `asin(...)`; the scorer's true model uses `arcsin`, parsed as an undefined function (SRBench #239). Decided by the author (10 Dec 2026): 3.12 does not change its output naming; counts are reported with this limitation.
 - Output forms T2a and T3 are chosen so the scorer can verify them (#235); counts with and without the positivity assumption are reported where they differ.
 
 ## Pass rules (all must hold, else the failing settings stay off in the release configuration and the failure is reported)
