@@ -15,7 +15,7 @@ are tested; other subpackages are experimental (see *Status* below).
 ## Install
 
 ```bash
-pip install "git+https://github.com/Qazi-pk/physics-engine.git@v3.11.0"
+pip install "git+https://github.com/Qazi-pk/physics-engine.git@v3.12.0"
 ```
 
 Requires Python 3.9+ (CI tests 3.10 and 3.12). Dependencies: numpy, scipy,
@@ -142,6 +142,20 @@ and `physics_engine/discovery/readable.py`):
   square roots of monomials, perfect squares under a root), checked numerically.
 - Tests: `tests/test_composition_v311.py`. Pre-registration: `docs/PREREGISTRATION_3.11.md`.
 
+## Sums, dimensionless groups and root forms (new in 3.12)
+
+Four opt-in settings, each default `False` (with all off, output is identical to 3.11.0). Rules
+fixed before benchmarking in `docs/PREREGISTRATION_3.12.md`:
+
+- `sum_terms=True` (T1): exact laws that are a sum of 2 to 4 monomials, in y or in y^2.
+- `dim_groups=True` (T2): finds dimensionless groups from the data and fits y / M = f(groups) with
+  the same engine (exact use only, at most 3 groups).
+- `root_merge=True` (T3): merges square-root factors in the final model into one root (form only).
+- `comp_nondegenerate=True` (T4): on noisy data, a composition form replaces another family's
+  answer only if it beats the best single power law on held-out rows (paired z-score >= 3).
+- `sum_terms` and `dim_groups` need at least 2,000 training rows and positive inputs.
+- Tests: `tests/test_v312.py`.
+
 ## Safeguard (new in 3.7)
 
 PIR looks for physical laws. On data without one, its best formula can fit
@@ -165,12 +179,12 @@ at noise 0, two seeds, scored with SRBench's own `assess_symbolic_model.py`
 
 Symbolic solutions out of 119 (seeds 23654 / 78901):
 
-| Target noise | 3.5 engine | 3.6.0 (`gates="all"`) | 3.7.0 (+ `safeguard=True`) | 3.8.0 (+ `separability=True`) | 3.9.0 | 3.10.0 (+ `noise_tolerant=True`) | 3.11.0 (+ `composition=True`) |
-|---|---|---|---|---|---|---|---|
-| 0 | 35 / 35 | 50 / 50 | 50 / 50 | 58 / 58 | 74 / 74 | 75 / 75 | **84 / 85** |
-| 0.001 | 35 / 35 | 36 / 36 | 36 / 36 | 36 / 36 | 36 / 36 | 73 / 74 | **81 / 83** |
-| 0.01 | 30 / 29 | 35 / 35 | 35 / 35 | 35 / 35 | 35 / 35 | 73 / 74 | **79 / 83** |
-| 0.1 | 2 / 2 | 23 / 22 | 23 / 22 | 23 / 22 | 23 / 22 | 55 / 55 | **61 / 61** |
+| Target noise | 3.5 engine | 3.6.0 (`gates="all"`) | 3.7.0 (+ `safeguard=True`) | 3.8.0 (+ `separability=True`) | 3.9.0 | 3.10.0 (+ `noise_tolerant=True`) | 3.11.0 (+ `composition=True`) | 3.12.0 (+ four 3.12 settings) |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 35 / 35 | 50 / 50 | 50 / 50 | 58 / 58 | 74 / 74 | 75 / 75 | 84 / 85 | **94 / 95** |
+| 0.001 | 35 / 35 | 36 / 36 | 36 / 36 | 36 / 36 | 36 / 36 | 73 / 74 | 81 / 83 | **82 / 83** |
+| 0.01 | 30 / 29 | 35 / 35 | 35 / 35 | 35 / 35 | 35 / 35 | 73 / 74 | 79 / 83 | **80 / 83** |
+| 0.1 | 2 / 2 | 23 / 22 | 23 / 22 | 23 / 22 | 23 / 22 | 55 / 55 | 61 / 61 | **66 / 64** |
 
 No dataset solved by an earlier version is lost at any noise level. The 3.6.0
 to 3.10.0 columns were run with the packaged code inside SRBench's official
@@ -241,6 +255,17 @@ clearer output forms of laws 3.10 already had. Most gains depend on noise level 
 black-box datasets 3.11.0 is unchanged (no dataset worse by more than 0.01 R^2, median 0.436),
 and on Strogatz-14 (report only) it gives the same results as 3.10.0. With `composition=False`
 (the default) the output is identical to 3.10.0.
+
+3.12.0 adds four opt-in settings (`sum_terms`, `dim_groups`, `root_merge`, `comp_nondegenerate`,
+see above). Their rules were pre-registered (engine commit 5414e95) and tested on the same split.
+3.12 lost no law that 3.11.0 solved in any of the 16 runs. At noise 0 it gained 7 laws on the
+development half (42 -> 49, both seeds) and 3 on the blind half (both seeds); at noise 0.1 it
+gained 2 development laws and 1 to 3 blind laws per run. The 6 blind laws gained, listed after
+the result was final, are all new discoveries: II.36.38, test_6 and test_7 (noise 0, both
+seeds), I.10.7 (noise 0.1, both seeds), I.15.10 and I.32.17 (noise 0.1, one seed). Gains at noise
+0.001 and 0.01 are small. On the black-box datasets every final model is identical to 3.11.0
+(median R^2 0.436), and on Strogatz-14 (report only) the results are unchanged. With the four
+settings off (the default) the output is identical to 3.11.0.
 
 ## Status
 
