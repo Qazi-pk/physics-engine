@@ -47,6 +47,8 @@ W2  Composition family (vcomp.py): y = C * M(A) * g(k*u), u a pool monomial, g f
     library (exp forms, trig, inverse trig, log, (1+t)**p). Used exactly before this stage (only
     if nothing is exact) and, here, as a fourth family after rat with the same rules V4-V7.
 """
+import os
+
 import numpy as np
 import sympy as sp
 
@@ -69,7 +71,7 @@ def _rows(n, seed):
 COMP_MARGIN = 0.98   # W5
 
 
-def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False):
+def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False, comp_nondegenerate=False):
     """X: 2-D array (training rows), y: 1-D, names: column names (safe identifiers),
     current_pred: the current model's predictions on X. Returns (expr_string or None, info).
     composition=True (3.11, W2) adds the composition family vcomp as a fourth family, tried last."""
@@ -93,13 +95,18 @@ def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False):
     best = None
     families = [("sep", vsep.v_sep), ("exp", vexp.v_exp), ("rat", vrat.v_rat)]
     if composition:
-        families.append(("comp", vcomp.v_comp))
+        families.append(("comp", lambda X_, y_, n_, seed=0: vcomp.v_comp(X_, y_, n_, seed=seed, nondegen=comp_nondegenerate)))
     for name, fn in families:
         try:
             res, sub = fn(X, y, names, seed=seed)
         except Exception as e:  # a family must never break the fit
             info["tried"][name] = {"error": f"{type(e).__name__}: {str(e)[:120]}"}
             continue
+        nondegen = name == "comp" and comp_nondegenerate
+        if nondegen and best is None:
+            # 3.12 prototype: the non-degeneracy test applies only when composition would replace an
+            # answer accepted by another family; otherwise the 3.11 choice stands
+            res = sub.get("unfiltered")
         info["tried"][name] = {"decision": sub.get("decision"),
                                "val_mse": None if res is None else res.get("val_mse"),
                                "expr": None if res is None else res.get("expr")}
@@ -111,7 +118,7 @@ def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False):
                 ops = 10 ** 6
             # lowest held-out MSE wins; near-ties (relative 1e-6: the same law written two ways) go to
             # the shorter expression (fewest operations), then to the family tried first
-            if name == "comp" and best is not None and not v < best[1] * COMP_MARGIN:
+            if name == "comp" and best is not None and not v < best[1] * (1.0 if nondegen else COMP_MARGIN):
                 continue    # W5: the composition family must beat an already accepted simpler form by 2%
             if best is None or v < best[1] * (1 - 1e-6) or (v <= best[1] * (1 + 1e-6) and ops < best[3]):
                 best = (name, v, res["expr"], ops)

@@ -62,6 +62,7 @@ formula can always be parsed back. Valid names are never changed.
 import keyword
 import re
 import os
+import time
 import tempfile
 
 import numpy as np
@@ -100,6 +101,9 @@ def _safe_names(names):
     return out
 
 
+_DG_ACTIVE = [False]   # recursion guard for the dimensionless-groups stage
+
+
 class PIRRegressor(BaseEstimator, RegressorMixin):
     def __init__(
         self,
@@ -124,6 +128,10 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
         separability=False,
         noise_tolerant=False,
         composition=False,
+        sum_terms=False,
+        dim_groups=False,
+        root_merge=False,
+        comp_nondegenerate=False,
     ):
 
         self.enforce_dimensions = enforce_dimensions
@@ -147,6 +155,10 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
         self.separability = separability
         self.noise_tolerant = noise_tolerant
         self.composition = composition
+        self.sum_terms = sum_terms        # 3.12: sum of 2-4 monomials (exact use)
+        self.dim_groups = dim_groups      # 3.12: dimensionless groups from data (exact use)
+        self.root_merge = root_merge      # 3.12: merge square-root factors in the output (form only)
+        self.comp_nondegenerate = comp_nondegenerate   # 3.12: non-degeneracy test for noisy composition
 
     def _gate_list(self):
         g = self.gates
@@ -256,18 +268,50 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
         if self.composition:
             # 3.11 (W2, exact use): composition forms, only if nothing so far is exact
             try:
-                self._run_composition(X, y)
+                _t_stage = time.time()
+                try:
+                    self._run_composition(X, y)
+                finally:
+                    self.gate_info_.setdefault("stage_secs", {})["composition"] = round(time.time() - _t_stage, 2)
             except Exception as e:  # must never break the result
                 self.gate_info_["composition"] = {"error": f"{type(e).__name__}: {e}"}
+        if self.sum_terms:
+            # 3.12 prototype (off by default): sum of 2-4 monomials (of y or y**2), exact use only
+            try:
+                _t_stage = time.time()
+                try:
+                    self._run_sum_terms(X, y)
+                finally:
+                    self.gate_info_.setdefault("stage_secs", {})["sum_terms"] = round(time.time() - _t_stage, 2)
+            except Exception as e:  # must never break the result
+                self.gate_info_["sum_terms"] = {"error": f"{type(e).__name__}: {e}"}
+        if self.dim_groups and not _DG_ACTIVE[0]:
+            # 3.12 prototype (off by default): dimensionless groups from data, reduced fit, exact use only
+            try:
+                _t_stage = time.time()
+                try:
+                    self._run_dim_groups(X, y)
+                finally:
+                    self.gate_info_.setdefault("stage_secs", {})["dim_groups"] = round(time.time() - _t_stage, 2)
+            except Exception as e:  # must never break the result
+                self.gate_info_["dim_groups"] = {"error": f"{type(e).__name__}: {e}"}
         if self.noise_tolerant:
             # 3.10 (V): validated, noise-tolerant forms, only if nothing so far is exact
             try:
-                self._run_noise_tolerant(X, y)
+                _t_stage = time.time()
+                try:
+                    self._run_noise_tolerant(X, y)
+                finally:
+                    self.gate_info_.setdefault("stage_secs", {})["noise_tolerant"] = round(time.time() - _t_stage, 2)
             except Exception as e:  # must never break the result
                 self.gate_info_["noise_tolerant"] = {"error": f"{type(e).__name__}: {e}"}
         if self.safeguard:
             try:
-                self._run_safeguard(X, y)
+                _t_stage = time.time()
+                try:
+                    self._run_safeguard(X, y)
+                finally:
+                    self.gate_info_.setdefault("stage_secs", {})["safeguard"] = round(time.time() - _t_stage, 2)
             except Exception as e:  # the safeguard must never break the result
                 self.gate_info_["safeguard"] = {"error": f"{type(e).__name__}: {e}"}
         if self.composition:
@@ -276,9 +320,48 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
                 self._run_readable(X, y)
             except Exception as e:
                 self.gate_info_["readable"] = {"error": f"{type(e).__name__}: {e}"}
+        if self.root_merge:
+            # 3.12 prototype (off by default): merge square-root factors into one root (same law)
+            try:
+                self._run_rootmerge(X, y)
+            except Exception as e:
+                self.gate_info_["rootmerge"] = {"error": f"{type(e).__name__}: {e}"}
         if gates or self.safeguard or self.separability or self.noise_tolerant or self.composition:
             self.gate_info_["final_source"] = self.final_source_
         return self
+
+    def _run_rootmerge(self, X, y):
+        """Rewrite c*sqrt(a)*sqrt(b)/sqrt(d) as c*sqrt(a*b/d) (factors with exponent +-1/2 only).
+        Adopted only if predictions on all training rows agree to 1e-9 relative (inputs positive)."""
+        half = sp.Rational(1, 2)
+
+        def merge(e):
+            if e.is_Atom:
+                return e
+            e = e.func(*[merge(a) for a in e.args])
+            if not e.is_Mul:
+                return e
+            roots = [a for a in e.args if a.is_Pow and a.exp in (half, -half)]
+            if len(roots) < 2:
+                return e
+            rest = [a for a in e.args if a not in roots]
+            inner = sp.Mul(*[a.base if a.exp == half else 1 / a.base for a in roots])
+            return sp.Mul(*rest) * sp.Pow(inner, half, evaluate=False)
+
+        new = merge(self.expr_)
+        if new == self.expr_ or str(new) == str(self.expr_):
+            self.gate_info_["rootmerge"] = {"decision": "unchanged"}
+            return
+        Xv = np.asarray(X, dtype=float)
+        n = Xv.shape[0]
+        fn = sp.lambdify(self.symbols_, new, modules="numpy")
+        a, b = self._eval(self._fn, Xv, n), self._eval(fn, Xv, n)
+        scale = float(max(np.max(np.abs(a)), 1e-300))
+        if not (np.all(np.isfinite(b)) and float(np.max(np.abs(a - b))) <= 1e-9 * scale):
+            self.gate_info_["rootmerge"] = {"decision": "rejected_not_identical", "to": str(new)}
+            return
+        self.gate_info_["rootmerge"] = {"decision": "rewritten", "from": str(self.expr_), "to": str(new)}
+        self.expr_, self._fn = new, fn
 
     # ----------------------------------------------------------- separability
     def _run_separability(self, X, y):
@@ -315,7 +398,8 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
         Xv = np.asarray(X, dtype=float)
         yv = np.asarray(y, dtype=float).ravel()
         cur = self._eval(self._fn, Xv, len(yv))
-        txt, info = run_noise_tolerant(Xv, yv, self.feature_names_, cur, seed=0, composition=self.composition)
+        txt, info = run_noise_tolerant(Xv, yv, self.feature_names_, cur, seed=0, composition=self.composition,
+                                       comp_nondegenerate=self.comp_nondegenerate)
         self.gate_info_["noise_tolerant"] = info
         if txt is None:
             return
@@ -353,6 +437,93 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
             self._adopt(expr, fn, "composition")
         else:
             info["decision"] = "rejected_on_recheck"
+
+    # ------------------------------------------------------- sum of terms (3.12 prototype)
+    def _run_sum_terms(self, X, y):
+        from physics_engine.discovery.sum_terms import som_exact, EXACT_TOL
+
+        Xv = np.asarray(X, dtype=float)
+        yv = np.asarray(y, dtype=float).ravel()
+        n = len(yv)
+        scale = float(max(np.max(np.abs(yv)), 1e-300))
+        cur_err = float(np.max(np.abs(self._eval(self._fn, Xv, n) - yv)) / scale)
+        if np.isfinite(cur_err) and cur_err < EXACT_TOL:
+            self.gate_info_["sum_terms"] = {"decision": "current_exact"}
+            return
+        if n < 2000:   # same minimum-data rule as V9
+            self.gate_info_["sum_terms"] = {"decision": "too_few_rows"}
+            return
+        txt, info = som_exact(Xv, yv, self.feature_names_, seed=0)
+        self.gate_info_["sum_terms"] = info
+        if txt is None:
+            return
+        expr, fn = self._parse(txt)
+        err = float(np.max(np.abs(self._eval(fn, Xv, n) - yv)) / scale)
+        info["string_err_scaled"] = err
+        if np.isfinite(err) and err < EXACT_TOL and err < cur_err:
+            self._adopt(expr, fn, "sum_terms")
+        else:
+            info["decision"] = "rejected_on_recheck"
+
+    # ------------------------------------------------------- dimensionless groups (3.12 prototype)
+    def _run_dim_groups(self, X, y):
+        from itertools import product as _prod
+        from physics_engine.discovery.dim_groups import reduce_problem, sqrt_form
+
+        Xv = np.asarray(X, dtype=float)
+        yv = np.asarray(y, dtype=float).ravel()
+        n = len(yv)
+        scale = float(max(np.max(np.abs(yv)), 1e-300))
+        cur_err = float(np.max(np.abs(self._eval(self._fn, Xv, n) - yv)) / scale)
+        info = {}
+        self.gate_info_["dim_groups"] = info
+        if np.isfinite(cur_err) and cur_err < 1e-6:
+            info["decision"] = "current_exact"; return
+        if n < 2000:
+            info["decision"] = "too_few_rows"; return
+        red, rinfo = reduce_problem(Xv, yv, self.feature_names_, seed=0)
+        info.update({k: v for k, v in rinfo.items() if k in ("decision", "n_sym", "prefactor", "groups", "snap_resid")})
+        if red is None:
+            return
+        k = len(red["pis"])
+        if k > 3:
+            info["decision"] = "too_many_groups"; return
+        gs = [sp.Symbol(f"g{i + 1}") for i in range(k)]
+        names = [str(g) for g in gs]
+        base_t = yv / red["Mv"]
+        tried = []
+        params = dict(self.get_params(), noise_tolerant=False, safeguard=False)   # exact use only: skip slow noisy stages
+        for flips in _prod((False, True), repeat=k):          # fixed order: original orientation first
+            P = red["P"].copy(); pis = list(red["pis"])
+            for i, fl in enumerate(flips):
+                if fl:
+                    P[:, i] = 1.0 / P[:, i]; pis[i] = 1 / pis[i]
+            for target in ("y", "y**2"):
+                t = base_t if target == "y" else base_t ** 2
+                inner = type(self)(**params)
+                _DG_ACTIVE[0] = True
+                try:
+                    inner.fit(pd.DataFrame(P, columns=names), t)
+                finally:
+                    _DG_ACTIVE[0] = False
+                t_err = float(np.max(np.abs(inner.predict(pd.DataFrame(P, columns=names)) - t)) /
+                              max(float(np.max(np.abs(t))), 1e-300))
+                tried.append({"flips": [int(f) for f in flips], "target": target, "src": inner.final_source_,
+                              "err": t_err})
+                if not (np.isfinite(t_err) and t_err < 1e-6):
+                    continue
+                f = inner.expr_.subs({s: g for s, g in zip(inner.symbols_, gs)})
+                if target == "y**2":
+                    f = sqrt_form(f, gs, P, base_t)
+                full = red["M_expr"] * f.subs({g: p for g, p in zip(gs, pis)})
+                expr, fn = self._parse(str(full))
+                err = float(np.max(np.abs(self._eval(fn, Xv, n) - yv)) / scale)
+                tried[-1]["full_err"] = err
+                if np.isfinite(err) and err < 1e-6 and err < cur_err:
+                    info.update(decision="exact", flips=[int(x) for x in flips], target=target, tried=tried)
+                    self._adopt(expr, fn, "dim_groups")
+                    return
+        info.update(decision="none_exact", tried=tried)
 
     def _run_readable(self, X, y):
         from physics_engine.discovery.readable import readable_exact

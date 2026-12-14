@@ -1,5 +1,48 @@
 # Changelog
 
+## 3.12.0 — 2026-12-14
+
+### Added (four settings of `PIRRegressor`, each `False` by default)
+- **`sum_terms`** (T1): exact laws that are a sum of 2 to 4 monomials, in y or in y^2 (monomials of at
+  most 3 inputs, exponents in {-2, -1, 1, 2, 3}, plus a constant). Beam orthogonal matching pursuit on
+  2,000 fixed rows, Gauss-Newton refinement, exponents snapped to p/q with q <= 2. Accepted only if
+  exact (max relative error < 1e-6 on all training rows). Fixed work limits, no clock-based limit.
+- **`dim_groups`** (T2): finds dimensionless groups from the data (scaling symmetries estimated from
+  local slopes), reduces the problem to y / M = f(groups) and fits that with the same engine. Exact use
+  only; at most 3 groups. Root results are written in a form the SRBench scorer can verify (T2a).
+- **`root_merge`** (T3): output form only; square-root factors in a product are merged into one root,
+  on every path, if predictions agree within 1e-9. Extends W1a (3.11) from exact models to all models.
+- **`comp_nondegenerate`** (T4): on noisy data, a composition form may replace another family's
+  accepted answer only if it beats the best single power law on held-out rows by a paired z-score of
+  at least 3; W5's 2% margin is then not applied. Unchanged when no other family has an answer.
+- `sum_terms` and `dim_groups` need at least 2,000 training rows and positive inputs, like V9.
+- Tests: `tests/test_v312.py`. Pre-registration: `docs/PREREGISTRATION_3.12.md`.
+
+### Unchanged
+- With all four settings off (the default) the output is identical to 3.11.0 (checked on the final
+  code before the frozen runs: 10 of 10 test fits); 61 unit tests pass.
+
+### Verification (pre-registered, engine commit 5414e95; own runs with SRBench's tools and fixed scorer #231)
+- Feynman development half (60 laws), noise 0 / 0.001 / 0.01 / 0.1, seeds 23654 and 78901:
+  0 laws lost in 8 of 8 runs; 42 -> 49 on both seeds at noise 0.
+- Feynman blind half (59 laws, held back during development, run once): 0 lost in 8 of 8 runs;
+  gains 3, 3, 0, 0, 0, 0, 3, 1 per run. Laws gained (listed after the result was final), all new
+  discoveries: II.36.38, test_6, test_7 (noise 0, both seeds); I.10.7 (noise 0.1, both seeds);
+  I.15.10 and I.32.17 (noise 0.1, one seed).
+- All 119 Feynman laws, seeds 23654 / 78901: noise 0: 84 / 85 -> 94 / 95; 0.001: 81 / 83 -> 82 / 83;
+  0.01: 79 / 83 -> 80 / 83; 0.1: 61 / 61 -> 66 / 64.
+- SRBench black-box (120 datasets): all 120 final models identical to 3.11.0; median R^2 0.436.
+- Strogatz-14 (report only): unchanged (300 rows is below the 2,000-row minimum).
+- The blind run was stopped once by the author (laptop needed elsewhere) and resumed with the same
+  command; finished laws were skipped and the law in progress was refitted from the start.
+
+### Known limitations
+- All four changes were designed on the development half, so its gains are not an independent test;
+  the blind half is.
+- Gains at noise 0.001 and 0.01 are small (one output-form gain, I.47.23).
+- II.35.18 and I.30.5 are found exactly but cannot be scored as solved (SRBench issues #238, #239).
+- Results are self-run with SRBench's tools, not official leaderboard results.
+
 ## 3.11.0 — 2026-11-27
 
 ### Added
