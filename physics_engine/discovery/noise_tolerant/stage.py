@@ -71,7 +71,8 @@ def _rows(n, seed):
 COMP_MARGIN = 0.98   # W5
 
 
-def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False, comp_nondegenerate=False):
+def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False, comp_nondegenerate=False,
+                       extra_families=()):
     """X: 2-D array (training rows), y: 1-D, names: column names (safe identifiers),
     current_pred: the current model's predictions on X. Returns (expr_string or None, info).
     composition=True (3.11, W2) adds the composition family vcomp as a fourth family, tried last."""
@@ -96,6 +97,7 @@ def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False, com
     families = [("sep", vsep.v_sep), ("exp", vexp.v_exp), ("rat", vrat.v_rat)]
     if composition:
         families.append(("comp", lambda X_, y_, n_, seed=0: vcomp.v_comp(X_, y_, n_, seed=seed, nondegen=comp_nondegenerate)))
+    families.extend(extra_families)   # 3.13 prototype: noisy sums / noisy groups (off by default)
     for name, fn in families:
         try:
             res, sub = fn(X, y, names, seed=seed)
