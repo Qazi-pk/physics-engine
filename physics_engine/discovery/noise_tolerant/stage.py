@@ -69,6 +69,7 @@ def _rows(n, seed):
 
 
 COMP_MARGIN = 0.98   # W5
+EXTRA_Z = 3.0        # 3.13 prototype: fallback families must beat the current model with paired z >= 3
 
 
 def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False, comp_nondegenerate=False,
@@ -97,7 +98,6 @@ def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False, com
     families = [("sep", vsep.v_sep), ("exp", vexp.v_exp), ("rat", vrat.v_rat)]
     if composition:
         families.append(("comp", lambda X_, y_, n_, seed=0: vcomp.v_comp(X_, y_, n_, seed=seed, nondegen=comp_nondegenerate)))
-    families.extend(extra_families)   # 3.13 prototype: noisy sums / noisy groups (off by default)
     for name, fn in families:
         try:
             res, sub = fn(X, y, names, seed=seed)
@@ -124,6 +124,38 @@ def run_noise_tolerant(X, y, names, current_pred, seed=0, composition=False, com
                 continue    # W5: the composition family must beat an already accepted simpler form by 2%
             if best is None or v < best[1] * (1 - 1e-6) or (v <= best[1] * (1 + 1e-6) and ops < best[3]):
                 best = (name, v, res["expr"], ops)
+    if best is None and extra_families:
+        # 3.13 prototype (fallback families, off by default): tried only when no other family accepted a
+        # form, and accepted only if clearly better than the current model on the held-out rows
+        # (paired z >= EXTRA_Z on squared errors), so a near-equal current answer is never replaced.
+        ek = pk[va]
+        for name, fn in extra_families:
+            try:
+                res, sub = fn(X, y, names, seed=seed)
+            except Exception as e:
+                info["tried"][name] = {"error": f"{type(e).__name__}: {str(e)[:120]}"}
+                continue
+            entry = {"decision": sub.get("decision"), "val_mse": None if res is None else res.get("val_mse"),
+                     "expr": None if res is None else res.get("expr")}
+            info["tried"][name] = entry
+            if res is None or not res.get("expr"):
+                continue
+            try:
+                ex = sp.sympify(res["expr"])
+                syms = [sp.Symbol(n) for n in names]
+                with np.errstate(all="ignore"):
+                    pv = np.broadcast_to(np.asarray(sp.lambdify(syms, ex, "numpy")(*[X[keep][va][:, i] for i in range(X.shape[1])]), float), ek.shape)
+                d = (ek - yk[va]) ** 2 - (pv - yk[va]) ** 2
+                z = float(d.mean() / (d.std(ddof=1) / np.sqrt(len(d)) + 1e-300))
+            except Exception:
+                z = float("nan")
+            entry["z_vs_current"] = z
+            if not z >= EXTRA_Z:
+                entry["decision"] = "not_clearly_better_than_current"
+                continue
+            v = float(res["val_mse"])
+            if best is None or v < best[1]:
+                best = (name, v, res["expr"], 0)
     if best is None:
         info["decision"] = "none_accepted"
         return None, info

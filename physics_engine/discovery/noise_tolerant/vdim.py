@@ -9,10 +9,10 @@ by `inner_fit` (the engine with the noisy stages on); a root is written in a sig
 held-out rows and accepted only if its held-out MSE is at most (1 + LOF) times the flexible reference.
 Inputs must be positive; at most MAX_GROUPS groups.
 """
-from itertools import product
-
 import numpy as np
 import sympy as sp
+
+from itertools import product
 
 from physics_engine.discovery.dim_groups import _snap, groups_from_symmetries
 from physics_engine.discovery.noise_tolerant._rootform import signed_root
@@ -105,6 +105,7 @@ def v_dim(X, y, names, inner_fit, seed=0):
             tried.append((flips, target, round(vm, 12)))
             if np.isfinite(vm) and (best is None or vm < best[0]):
                 best = (vm, full)
+
     sub["tried"] = [str(t) for t in tried]
     if best is None:
         sub["decision"] = "no_candidate"

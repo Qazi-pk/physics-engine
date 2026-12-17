@@ -116,7 +116,7 @@ def v_sum(X, y, names, seed=0):
                     continue
                 a_s = ST.A_GRID[np.argmin(np.abs(a[:, :, None] - ST.A_GRID[None, None, :]), axis=2)]
                 a_s = np.array(sorted({tuple(r) for r in a_s}))
-                if np.max(np.abs(a_s)) > A_MAX:
+                if np.max(np.abs(a_s)) > A_MAX or len(a_s) < 2:
                     continue
                 Af = np.exp(L @ a_s.T)
                 c, *_ = np.linalg.lstsq(Af[tr], t[tr], rcond=None)
