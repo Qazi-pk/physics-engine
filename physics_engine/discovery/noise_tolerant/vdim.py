@@ -12,8 +12,6 @@ Inputs must be positive; at most MAX_GROUPS groups.
 import numpy as np
 import sympy as sp
 
-from itertools import product
-
 from physics_engine.discovery.dim_groups import _snap, groups_from_symmetries
 from physics_engine.discovery.noise_tolerant._rootform import signed_root
 from physics_engine.discovery.noise_tolerant._symsmooth import sym_svd
@@ -79,7 +77,12 @@ def v_dim(X, y, names, inner_fit, seed=0):
     gs = [sp.Symbol(g) for g in gn]
     best = None
     tried = []
-    for flips in product((False, True), repeat=len(pis)):
+    # Work limit (counted): a group that is a single input is never flipped (flipping it changes nothing the
+    # engine cannot already do), and at most one group is flipped at a time.
+    flippable = [i for i, a in enumerate(inv) if sum(1 for e in a if e != 0) > 1 or any(abs(float(e)) != 1 for e in a if e != 0)]
+    orients = [tuple([False] * len(pis))] + [tuple(j == i for j in range(len(pis))) for i in flippable]
+    sub["n_orientations"] = len(orients)
+    for flips in orients:
         P, pp = P0.copy(), list(pis)
         for i, fl in enumerate(flips):
             if fl:
