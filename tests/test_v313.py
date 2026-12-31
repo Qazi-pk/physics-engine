@@ -1,4 +1,4 @@
-"""3.13 prototype settings noisy_sums and noisy_groups: off by default; noisy sums found on noisy data."""
+"""3.13 settings noisy_sums and noisy_groups: off by default; noisy sums found on noisy data."""
 import inspect
 
 import numpy as np

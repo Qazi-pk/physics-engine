@@ -1,5 +1,52 @@
 # Changelog
 
+## 3.13.0 — 2026-12-31
+
+### Added (two settings of `PIRRegressor`, each `False` by default)
+- **`noisy_sums`** (N1): sums of 2 to 4 monomials on noisy data, in y or in y^2. Beam orthogonal
+  matching pursuit on 10,000 fixed rows, Gauss-Newton refinement, exponents snapped to p/q with
+  q <= 2 and |exponent| <= 3; coefficient ratios and the overall scale snapped only within 3 standard
+  errors; every term must be significant (paired z-score >= 3 when dropped); accepted only if the
+  held-out MSE is within 1.05 x a flexible reference.
+- **`noisy_groups`** (N2): dimensionless groups found on noisy data from one smooth global fit
+  (polynomial in log inputs, analytic slopes at 1,500 fixed points), then y / M = f(groups) fitted by
+  the same engine with its noise-tolerant stages. Fixed work limit: at most one group inverted at a
+  time, single-input groups never inverted. Root results written in a scorer-verifiable form.
+- **Placement (N0):** both run only as fallbacks, when no other noise-tolerant family (sep, exp, rat,
+  comp) has accepted a form, and replace the current model only if better on held-out rows by a
+  paired z-score of at least 3. Both need at least 2,000 training rows and positive inputs (V9).
+- Tests: `tests/test_v313.py`. Pre-registration: `docs/PREREGISTRATION_3.13.md`.
+
+### Unchanged
+- With both settings off (the default) the output is identical to 3.12.0 (checked on the registered
+  commit before the frozen runs); 64 unit tests pass.
+
+### Verification (pre-registered, engine commit 27d92d0; own runs with SRBench's tools and fixed scorer #231)
+- Feynman development half (60 laws), noise 0 / 0.001 / 0.01 / 0.1, seeds 23654 and 78901:
+  0 laws lost in 8 of 8 runs; 23 law-runs gained (I.15.3x, I.16.6, I.34.14, test_4, test_17,
+  test_18, I.15.3t once); no unsolved law with test R^2 lower by more than 0.01.
+- Feynman blind half (59 laws, held back during development, run once): 0 lost in 8 of 8 runs;
+  gains 0, 0, 3, 4, 3, 4, 3, 2 per run (19 law-runs). Laws gained (listed after the result was final),
+  each recovered exactly on noisy data: II.36.38 and I.11.19 (noise 0.001, 0.01 and 0.1, both seeds),
+  test_6 (4 of 8 runs) and test_7 (3 of 8 runs).
+- All 119 Feynman laws, seeds 23654 / 78901: noise 0: 94 / 95 (unchanged); 0.001: 82 / 83 -> 91 / 93;
+  0.01: 80 / 83 -> 88 / 91; 0.1: 66 / 64 -> 70 / 67.
+- SRBench black-box (120 datasets): no dataset worse or better than 3.12.0 by more than 0.01 R^2.
+- Strogatz-14 (report only): unchanged (300 rows is below the 2,000-row minimum).
+- The run driver stopped once after the first development run (an exit-code check in the driver,
+  not in PIR) and was restarted with finished laws skipped; the blind output log was later
+  overwritten by mistake and its counts re-printed from the unchanged result files. No fit was
+  rerun and no result was affected.
+
+### Known limitations
+- Both changes were designed on the development half, so its gains are not an independent test;
+  the blind half is.
+- No change at noise 0; at noise 0.1 gains are small (1 to 3 laws per run).
+- Not covered: transformed or implicit sums (for example 1/y or sin y as a sum), small tables (the
+  noise-tolerant stage needs at least 2,000 training rows).
+- II.35.18 and I.30.5 are found exactly but cannot be scored as solved (SRBench issues #238, #239).
+- Results are self-run with SRBench's tools, not official leaderboard results.
+
 ## 3.12.0 — 2026-12-14
 
 ### Added (four settings of `PIRRegressor`, each `False` by default)
