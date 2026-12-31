@@ -15,7 +15,7 @@ are tested; other subpackages are experimental (see *Status* below).
 ## Install
 
 ```bash
-pip install "git+https://github.com/Qazi-pk/physics-engine.git@v3.12.0"
+pip install "git+https://github.com/Qazi-pk/physics-engine.git@v3.13.0"
 ```
 
 Requires Python 3.9+ (CI tests 3.10 and 3.12). Dependencies: numpy, scipy,
@@ -156,6 +156,20 @@ fixed before benchmarking in `docs/PREREGISTRATION_3.12.md`:
 - `sum_terms` and `dim_groups` need at least 2,000 training rows and positive inputs.
 - Tests: `tests/test_v312.py`.
 
+## Noisy sums and dimensionless groups (new in 3.13)
+
+Two opt-in settings, each default `False` (with both off, output is identical to 3.12.0). Rules
+fixed before benchmarking in `docs/PREREGISTRATION_3.13.md`:
+
+- `noisy_sums=True` (N1): sums of 2 to 4 monomials on noisy data, in y or in y^2, with every term
+  checked for significance and coefficients snapped only within their standard errors.
+- `noisy_groups=True` (N2): dimensionless groups found on noisy data from one smooth fit, then
+  y / M = f(groups) fitted with the noise-tolerant stages (fixed work limit).
+- Both are fallbacks (N0): tried only when no other noise-tolerant family accepted a form, and kept
+  only if better on held-out rows by a paired z-score of at least 3. Both need at least 2,000
+  training rows and positive inputs.
+- Tests: `tests/test_v313.py`.
+
 ## Safeguard (new in 3.7)
 
 PIR looks for physical laws. On data without one, its best formula can fit
@@ -179,12 +193,12 @@ at noise 0, two seeds, scored with SRBench's own `assess_symbolic_model.py`
 
 Symbolic solutions out of 119 (seeds 23654 / 78901):
 
-| Target noise | 3.5 engine | 3.6.0 (`gates="all"`) | 3.7.0 (+ `safeguard=True`) | 3.8.0 (+ `separability=True`) | 3.9.0 | 3.10.0 (+ `noise_tolerant=True`) | 3.11.0 (+ `composition=True`) | 3.12.0 (+ four 3.12 settings) |
-|---|---|---|---|---|---|---|---|---|
-| 0 | 35 / 35 | 50 / 50 | 50 / 50 | 58 / 58 | 74 / 74 | 75 / 75 | 84 / 85 | **94 / 95** |
-| 0.001 | 35 / 35 | 36 / 36 | 36 / 36 | 36 / 36 | 36 / 36 | 73 / 74 | 81 / 83 | **82 / 83** |
-| 0.01 | 30 / 29 | 35 / 35 | 35 / 35 | 35 / 35 | 35 / 35 | 73 / 74 | 79 / 83 | **80 / 83** |
-| 0.1 | 2 / 2 | 23 / 22 | 23 / 22 | 23 / 22 | 23 / 22 | 55 / 55 | 61 / 61 | **66 / 64** |
+| Target noise | 3.5 engine | 3.6.0 (`gates="all"`) | 3.7.0 (+ `safeguard=True`) | 3.8.0 (+ `separability=True`) | 3.9.0 | 3.10.0 (+ `noise_tolerant=True`) | 3.11.0 (+ `composition=True`) | 3.12.0 (+ four 3.12 settings) | 3.13.0 (+ `noisy_sums`, `noisy_groups`) |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 35 / 35 | 50 / 50 | 50 / 50 | 58 / 58 | 74 / 74 | 75 / 75 | 84 / 85 | 94 / 95 | **94 / 95** |
+| 0.001 | 35 / 35 | 36 / 36 | 36 / 36 | 36 / 36 | 36 / 36 | 73 / 74 | 81 / 83 | 82 / 83 | **91 / 93** |
+| 0.01 | 30 / 29 | 35 / 35 | 35 / 35 | 35 / 35 | 35 / 35 | 73 / 74 | 79 / 83 | 80 / 83 | **88 / 91** |
+| 0.1 | 2 / 2 | 23 / 22 | 23 / 22 | 23 / 22 | 23 / 22 | 55 / 55 | 61 / 61 | 66 / 64 | **70 / 67** |
 
 No dataset solved by an earlier version is lost at any noise level. The 3.6.0
 to 3.10.0 columns were run with the packaged code inside SRBench's official
@@ -266,6 +280,16 @@ seeds), I.10.7 (noise 0.1, both seeds), I.15.10 and I.32.17 (noise 0.1, one seed
 0.001 and 0.01 are small. On the black-box datasets every final model is identical to 3.11.0
 (median R^2 0.436), and on Strogatz-14 (report only) the results are unchanged. With the four
 settings off (the default) the output is identical to 3.11.0.
+
+3.13.0 adds two opt-in settings (`noisy_sums`, `noisy_groups`, see above) that bring the 3.12
+sums and dimensionless groups to noisy data. Their rules were pre-registered (engine commit
+27d92d0) and tested on the same split. 3.13 lost no law that 3.12.0 solved in any of the 16 runs.
+It gained 23 law-runs on the development half and 19 on the blind half (3 or 4 blind laws per run
+at noise 0.001 and 0.01, 2 or 3 at noise 0.1). The 4 blind laws gained, listed after the result was
+final, were each recovered exactly on noisy data: II.36.38 and I.11.19 (noise 0.001, 0.01 and 0.1,
+both seeds), test_6 and test_7. Results at noise 0 are unchanged. On the black-box datasets no
+dataset is worse or better than 3.12.0 by more than 0.01 R^2, and on Strogatz-14 (report only) the
+results are unchanged. With both settings off (the default) the output is identical to 3.12.0.
 
 ## Status
 

@@ -132,6 +132,8 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
         dim_groups=False,
         root_merge=False,
         comp_nondegenerate=False,
+        noisy_sums=False,
+        noisy_groups=False,
     ):
 
         self.enforce_dimensions = enforce_dimensions
@@ -159,6 +161,8 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
         self.dim_groups = dim_groups      # 3.12: dimensionless groups from data (exact use)
         self.root_merge = root_merge      # 3.12: merge square-root factors in the output (form only)
         self.comp_nondegenerate = comp_nondegenerate   # 3.12: non-degeneracy test for noisy composition
+        self.noisy_sums = noisy_sums      # 3.13 prototype: sums of monomials on noisy data (stage-V family)
+        self.noisy_groups = noisy_groups  # 3.13 prototype: dimensionless groups on noisy data (stage-V family)
 
     def _gate_list(self):
         g = self.gates
@@ -398,8 +402,15 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
         Xv = np.asarray(X, dtype=float)
         yv = np.asarray(y, dtype=float).ravel()
         cur = self._eval(self._fn, Xv, len(yv))
+        extra = []
+        if self.noisy_sums:
+            from physics_engine.discovery.noise_tolerant.vsum import v_sum
+            extra.append(("sum", v_sum))
+        if self.noisy_groups and not _DG_ACTIVE[0]:
+            from physics_engine.discovery.noise_tolerant.vdim import v_dim
+            extra.append(("dim", lambda X_, y_, n_, seed=0: v_dim(X_, y_, n_, self._noisy_inner_fit, seed=seed)))
         txt, info = run_noise_tolerant(Xv, yv, self.feature_names_, cur, seed=0, composition=self.composition,
-                                       comp_nondegenerate=self.comp_nondegenerate)
+                                       comp_nondegenerate=self.comp_nondegenerate, extra_families=extra)
         self.gate_info_["noise_tolerant"] = info
         if txt is None:
             return
@@ -410,6 +421,17 @@ class PIRRegressor(BaseEstimator, RegressorMixin):
             info["decision"] = "rejected_nonfinite"
             return
         self.expr_, self._fn, self.final_source_ = expr, fn, "noise_tolerant"
+
+    def _noisy_inner_fit(self, P, t, gnames):
+        """3.13 prototype (T2n): fit a reduced problem with this regressor's settings, noisy stages on,
+        no groups (no recursion), no safeguard. Returns a sympy expression in Symbol(gnames)."""
+        params = dict(self.get_params(), noise_tolerant=True, safeguard=False, dim_groups=False, noisy_groups=False)
+        _DG_ACTIVE[0] = True
+        try:
+            inner = PIRRegressor(**params).fit(pd.DataFrame(P, columns=gnames), t)
+        finally:
+            _DG_ACTIVE[0] = False
+        return inner.expr_.subs({s: sp.Symbol(g) for s, g in zip(inner.symbols_, gnames)})
 
     # ------------------------------------------------------- composition (3.11)
     def _run_composition(self, X, y):
